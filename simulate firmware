@@ -1,0 +1,72 @@
+import csv
+import json
+from pathlib import Path
+
+
+def evaluate_state(value, threshold):
+    if value is None or threshold is None:
+        return "invalid_missing"
+    try:
+        v = float(value)
+        t = float(threshold)
+    except (ValueError, TypeError):
+        return "invalid_type"
+
+    if v < 0 or t < 0:
+        return "constraint_violation"
+    if v >= t:
+        return "alert_high"
+    return "normal"
+
+
+def run_simulation(input_csv: Path, output_csv: Path):
+    rows_out = []
+    with input_csv.open("r", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            sample_id = (row.get("sample_id") or "").strip()
+            timestamp = (row.get("timestamp") or "").strip()
+            sensor = (row.get("sensor") or "").strip()
+            raw_val = (row.get("value") or "").strip()
+            raw_thr = (row.get("threshold") or "").strip()
+            prev_status = (row.get("status") or "").strip()
+
+            val = None if raw_val == "" else raw_val
+            thr = None if raw_thr == "" else raw_thr
+            sim_state = evaluate_state(val, thr)
+
+            rows_out.append({
+                "sample_id": sample_id,
+                "timestamp": timestamp,
+                "sensor": sensor,
+                "value": raw_val,
+                "threshold": raw_thr,
+                "status": prev_status,
+                "simulated_state": sim_state,
+            })
+
+    output_csv.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = [
+        "sample_id",
+        "timestamp",
+        "sensor",
+        "value",
+        "threshold",
+        "status",
+        "simulated_state",
+    ]
+    with output_csv.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows_out)
+
+    return rows_out
+
+
+if __name__ == "__main__":
+    base = Path(__file__).resolve().parent.parent
+    results = run_simulation(
+        base / "data" / "practice-data.csv",
+        base / "outputs" / "working-output.csv",
+    )
+    print(f"Processed {len(results)} records.")
